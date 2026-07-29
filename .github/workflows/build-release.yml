@@ -1,0 +1,53 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27
+          link-to-sdk: true
+
+      - name: Build
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: make android
+
+      - name: Read VERSION
+        id: ver
+        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.version }}-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          ASSET="dist/arm64-v8a/libvalkey-server.so"
+          test -f "${ASSET}"
+          NOTES="$(cat <<EOF
+          Android arm64-v8a Valkey ${{ steps.ver.outputs.version }}
+
+          - Upstream: valkey-io/valkey @ ${{ steps.ver.outputs.version }}
+          - ABI: arm64-v8a (API 29+)
+          - Asset: libvalkey-server.so
+          - Built by workflow run ${{ github.run_number }}
+          EOF
+          )"
+          gh release create "${TAG}" "${ASSET}" \
+            --title "${TAG}" \
+            --notes "${NOTES}"

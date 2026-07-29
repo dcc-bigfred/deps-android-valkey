@@ -1,0 +1,4 @@
+dist/
+*.o
+*.a
+.DS_Store
